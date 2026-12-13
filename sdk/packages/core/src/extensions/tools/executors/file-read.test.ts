@@ -120,6 +120,42 @@ describe("createFileReadExecutor", () => {
 		}
 	}
 
+	it("lists a directory's immediate entries, marking subdirectories", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-file-read-"));
+		try {
+			await fs.writeFile(path.join(dir, "b.txt"), "b", "utf-8");
+			await fs.writeFile(path.join(dir, "a.txt"), "a", "utf-8");
+			await fs.mkdir(path.join(dir, "sub"));
+			await fs.writeFile(path.join(dir, "sub", "nested.txt"), "n", "utf-8");
+			const readFile = createFileReadExecutor();
+			const context = { agentId: "agent-1", iteration: 1 };
+
+			expect(await readFile({ path: dir }, context)).toBe("a.txt\nb.txt\nsub/");
+			expect(
+				await readFile({ path: dir, start_line: 2, end_line: 2 }, context),
+			).toBe("b.txt");
+			expect(await readFile({ path: path.join(dir, "sub") }, context)).toBe(
+				"nested.txt",
+			);
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("reports an empty directory explicitly", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-file-read-"));
+		try {
+			expect(
+				await createFileReadExecutor()(
+					{ path: dir },
+					{ agentId: "agent-1", iteration: 1 },
+				),
+			).toBe("(empty directory)");
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
 	const numberedLines = (count: number) =>
 		Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
 

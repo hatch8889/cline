@@ -241,6 +241,24 @@ export function createFileReadExecutor(
 		// Check if file exists
 		const stat = await fs.stat(resolvedPath);
 
+		// A directory read lists its immediate entries, one per line, with a
+		// trailing "/" on subdirectories, so the model does not fall back to
+		// ls/find through run_commands. start_line/end_line page the listing.
+		if (stat.isDirectory()) {
+			const entries = await fs.readdir(resolvedPath, { withFileTypes: true });
+			const listing = entries
+				.map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+				.sort((a, b) => a.localeCompare(b))
+				.join("\n");
+			return readTextWindow(
+				Readable.from([listing || "(empty directory)"]),
+				false,
+				start_line,
+				end_line,
+				context.signal,
+			);
+		}
+
 		if (!stat.isFile()) {
 			throw new Error(`Path is not a file: ${resolvedPath}`);
 		}

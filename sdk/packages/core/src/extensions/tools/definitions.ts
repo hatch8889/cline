@@ -275,6 +275,8 @@ export function createReadFilesTool(
 		name: "read_files",
 		description:
 			"Read the content of text or image files at the provided absolute paths, or return only an inclusive one-based line range when start_line/end_line are provided on the same file entry as its path. " +
+			"Given a directory path, it lists the directory's immediate entries, one per line, with a trailing / on subdirectories; read subdirectories the same way to go deeper. " +
+			"Use this tool instead of shell commands such as cat, head, tail, or sed -n to read files, and instead of ls or find to list directories. " +
 			"When you already know multiple files you need, read them together in one call, and call this tool in the same response as other independent tool calls. " +
 			`Each read returns at most ${MAX_READ_LINES} lines / ~${Math.round(MAX_READ_OUTPUT_CHARS / 1024)}k characters; longer files report their total line count, page through them with start_line/end_line on that file's entry. ` +
 			"Binary files that are not image and large files are not supported. " +
@@ -374,6 +376,7 @@ export function createSearchTool(
 			"Perform regex pattern searches across the codebase. " +
 			"Supports multiple parallel searches. When several search patterns could be useful and do not depend on each other, run them together in one call, and call this tool in the same response as other independent tool calls. " +
 			"Use for finding code patterns, function definitions, class names, imports, etc. " +
+			"Use this tool instead of running grep or rg (or find with grep) through run_commands. " +
 			`Output beyond ~${Math.round(MAX_SEARCH_OUTPUT_CHARS / 1000)}k characters per query is middle-truncated; narrow patterns beat broad ones.`,
 		inputSchema: zodToJsonSchema(SearchCodebaseInputSchema),
 		timeoutMs: timeoutMs * 2,
@@ -419,7 +422,8 @@ export function createSearchTool(
 }
 
 const RUN_COMMANDS_SHARED_INSTRUCTIONS =
-	"Use for listing files, checking git status, running builds, executing tests, etc. " +
+	"Use this tool ONLY for work that read_files, search_codebase, and the file-editing tool (editor or apply_patch) cannot do, such as running builds and tests, git commands, or installing dependencies. " +
+	"Never use it to read, list, search, create, or modify files: use read_files instead of cat/head/tail/sed -n to read a file and instead of ls/find to list a directory, search_codebase instead of grep/rg to search file contents, and the file-editing tool instead of sed -i, echo/printf redirection, or heredocs. " +
 	"Commands must be non-interactive. Commands that require follow-up input like pagers should be skipped or used with supported flags/env (e.g. git --no-pager, --non-interactive) to bypass the interaction steps. ";
 
 /**
@@ -486,7 +490,7 @@ export function buildRunCommandsDescription(
 		RUN_COMMANDS_SHARED_INSTRUCTIONS +
 		environmentNote +
 		"Commands should be properly shell-escaped and targeted to avoid error or timeout. Include multiple commands in the same call when they are independent complete shell commands and safe to run concurrently; multiline scripts and heredocs must be a single command string. When independent reads, searches, or edits are also needed, call those tools in the same response. " +
-		`Output beyond ~${Math.round(MAX_COMMAND_OUTPUT_CHARS / 1000)}k characters is middle-truncated (start and end preserved); pipe through grep/head/tail when you need specific sections of large output. ` +
+		`Output beyond ~${Math.round(MAX_COMMAND_OUTPUT_CHARS / 1000)}k characters is middle-truncated (start and end preserved); pipe command output through grep/head/tail when you need specific sections of it (to read files, use read_files).` +
 		"For long-running commands, run them in background and redirect output to a tmp file that you can read from later."
 	);
 }
@@ -616,7 +620,7 @@ export function createWebFetchTool(
 	});
 }
 
-const APPLY_PATCH_TOOL_DESC = `Use \`apply_patch\` to edit files with the canonical freeform patch grammar. Pass the patch text directly as the \`input\` string. Prefer the exact format below:
+const APPLY_PATCH_TOOL_DESC = `Use \`apply_patch\` to edit files with the canonical freeform patch grammar. Pass the patch text directly as the \`input\` string. Use this tool instead of shell commands (sed -i, echo/printf redirection, heredocs) to create, edit, or delete files. Prefer the exact format below:
 
 *** Begin Patch
 *** Update File: path/to/file.ts
