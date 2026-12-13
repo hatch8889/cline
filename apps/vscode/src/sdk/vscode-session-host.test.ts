@@ -187,6 +187,36 @@ describe("VscodeSessionHost telemetry wiring", () => {
 		expect(prepared.localRuntime.configExtensions).not.toContain("hooks")
 	})
 
+	it("adds the read-only git tool when the workspace is a repository", async () => {
+		const repository = { rootUri: { fsPath: "/workspace" } }
+		const getGitApi = vi.fn(async () => ({
+			waitUntilReady: async () => true,
+			repositories: () => [repository],
+			getRepository: () => repository,
+			getRepositoryRoot: async () => "/workspace",
+		}))
+		const host = await VscodeSessionHost.create({ mcpHub: {} as never, getGitApi: getGitApi as never })
+		await host.start(startInput)
+		const prepared = mockInnerStart.mock.calls[0][0]
+		expect(getGitApi).toHaveBeenCalled()
+		expect(prepared.config.extraTools.map((tool: { name: string }) => tool.name)).toContain("git")
+		expect(prepared.config.systemPrompt).toBe("test")
+	})
+
+	it("tells the model not to use git when the workspace is not a repository", async () => {
+		const getGitApi = async () => ({
+			waitUntilReady: async () => true,
+			repositories: () => [],
+			getRepository: () => undefined,
+			getRepositoryRoot: async () => null,
+		})
+		const host = await VscodeSessionHost.create({ mcpHub: {} as never, getGitApi })
+		await host.start(startInput)
+		const prepared = mockInnerStart.mock.calls[0][0]
+		expect(prepared.config.extraTools.map((tool: { name: string }) => tool.name)).not.toContain("git")
+		expect(prepared.config.systemPrompt).toContain("not inside a git repository")
+	})
+
 	it("normalizes local-runtime hooks before preparation without losing them", async () => {
 		const afterModel = vi.fn()
 		const host = await VscodeSessionHost.create({ mcpHub: {} as never, telemetry: makeTelemetry() })

@@ -297,6 +297,7 @@ export interface ClineSayTool {
 		| "webSearch"
 		| "summarizeTask"
 		| "useSkill"
+		| "gitRead" // read-only VS Code git tool; `regex` carries the action (status/diff/show/log/blame)
 	path?: string
 	diff?: string
 	content?: string

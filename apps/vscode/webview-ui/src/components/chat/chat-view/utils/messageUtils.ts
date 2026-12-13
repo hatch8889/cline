@@ -9,7 +9,7 @@ import type {
 	ClineSayBrowserAction,
 	ClineSayTool,
 } from "@shared/ExtensionMessage"
-import { FileIcon, FolderOpenDotIcon, FolderOpenIcon, SearchIcon, ShapesIcon, WrenchIcon } from "lucide-react"
+import { FileIcon, FolderOpenDotIcon, FolderOpenIcon, GitBranchIcon, SearchIcon, ShapesIcon, WrenchIcon } from "lucide-react"
 
 /**
  * Low-stakes tool types that should be grouped together
@@ -20,7 +20,16 @@ const LOW_STAKES_TOOLS = new Set([
 	"listFilesRecursive",
 	"listCodeDefinitionNames",
 	"searchFiles",
+	"gitRead",
 ])
+
+/**
+ * Label for a read-only git tool call (tool "gitRead"): action plus its ref and
+ * path, e.g. "log src/app.ts" or "diff main...HEAD".
+ */
+export function formatGitReadLabel(tool: ClineSayTool): string {
+	return [tool.regex || "status", tool.content, tool.path].filter(Boolean).join(" ")
+}
 
 /**
  * Check if a tool message is a low-stakes tool
@@ -664,6 +673,8 @@ export function getIconByToolName(toolName: string) {
 			return SearchIcon
 		case "listCodeDefinitionNames":
 			return ShapesIcon
+		case "gitRead":
+			return GitBranchIcon
 		default:
 			return WrenchIcon
 	}

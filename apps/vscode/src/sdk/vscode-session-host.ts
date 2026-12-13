@@ -43,8 +43,26 @@ import type { McpHub } from "@/services/mcp/McpHub"
 import { Logger } from "@/shared/services/Logger"
 import type { SdkForegroundCommandCoordinator } from "./sdk-foreground-command-coordinator"
 import type { SdkSessionHost } from "./session-host"
+import { createVscodeGitIntegration, type GitApiAdapter, type VscodeGitIntegration } from "./vscode-git-tool"
 import { createVscodeExtraTools } from "./vscode-runtime-builder"
-import { getEffectiveTerminalExecutionMode } from "./vscode-terminal-execution-mode"
+import { getEffectiveTerminalExecutionMode, isStandaloneHost } from "./vscode-terminal-execution-mode"
+
+/** Lazily loads the vscode.git adapter so the `vscode` module is only touched when needed. */
+async function loadVscodeGitApiAdapter(): Promise<GitApiAdapter | undefined> {
+	const { getVscodeGitApiAdapter } = await import("@/hosts/vscode/git-api")
+	return getVscodeGitApiAdapter()
+}
+
+/** Appends a section to the session's system prompt (or to its rules when Core builds the prompt). */
+function appendSystemPromptNote(config: ClineCoreStartInput["config"], note: string | undefined): ClineCoreStartInput["config"] {
+	if (!note) {
+		return config
+	}
+	if (config.systemPrompt?.trim()) {
+		return { ...config, systemPrompt: `${config.systemPrompt}\n\n${note}` }
+	}
+	return { ...config, rules: config.rules?.trim() ? `${config.rules}\n\n${note}` : note }
+}
 
 export interface VscodeSessionHostOptions {
 	mcpHub: McpHub
@@ -90,6 +108,11 @@ export interface VscodeSessionHostOptions {
 	getTerminalManager?: () => VscodeTerminalManager
 	/** Registry of in-flight foreground executions for "Proceed While Running". */
 	foregroundCommands?: SdkForegroundCommandCoordinator
+	/**
+	 * Resolves VS Code's Git extension API for the read-only `git` tool. Defaults to
+	 * the vscode.git adapter on the real VS Code host; the standalone build gets none.
+	 */
+	getGitApi?: () => Promise<GitApiAdapter | undefined>
 }
 
 export class VscodeSessionHost implements SdkSessionHost {
@@ -157,11 +180,20 @@ export class VscodeSessionHost implements SdkSessionHost {
 				vscodeTerminalExecutionMode: getEffectiveTerminalExecutionMode(requestedTerminalExecutionMode),
 				foregroundCommands: options.foregroundCommands,
 			})
-			const config: ClineCoreStartInput["config"] = {
-				...inputWithRemoteConfig.config,
-				telemetry: inputWithRemoteConfig.config.telemetry ?? options.telemetry,
-				extraTools: [...(inputWithRemoteConfig.config.extraTools ?? []), ...extraTools],
-			}
+			// The git tool needs VS Code's Git extension, so it is never offered on the
+			// standalone (JetBrains/CLI) build.
+			const getGitApi = options.getGitApi ?? (isStandaloneHost() ? undefined : loadVscodeGitApiAdapter)
+			const git: VscodeGitIntegration = getGitApi
+				? await createVscodeGitIntegration({ cwd: inputWithRemoteConfig.config.cwd, getGitApi })
+				: { tools: [] }
+			const config: ClineCoreStartInput["config"] = appendSystemPromptNote(
+				{
+					...inputWithRemoteConfig.config,
+					telemetry: inputWithRemoteConfig.config.telemetry ?? options.telemetry,
+					extraTools: [...(inputWithRemoteConfig.config.extraTools ?? []), ...extraTools, ...git.tools],
+				},
+				git.systemPromptNote,
+			)
 			return {
 				...inputWithRemoteConfig,
 				source: inputWithRemoteConfig.source ?? "vscode",

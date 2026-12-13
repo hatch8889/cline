@@ -2,6 +2,7 @@ const noop = () => undefined
 
 export const version = "test"
 export const commands = { executeCommand: async () => undefined }
+export const extensions = { getExtension: (_id: string) => undefined }
 export const env = {
 	clipboard: {
 		readText: async () => "",
@@ -123,6 +124,7 @@ export const DocumentHighlightKind = { Text: 0, Read: 1, Write: 2 }
 export default {
 	version,
 	commands,
+	extensions,
 	env,
 	workspace,
 	window,

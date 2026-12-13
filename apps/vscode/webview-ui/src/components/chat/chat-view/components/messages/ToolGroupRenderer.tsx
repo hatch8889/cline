@@ -6,7 +6,7 @@ import { cleanPathPrefix } from "@/components/common/CodeAccordian"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
-import { getIconByToolName, getToolsNotInCurrentActivities, isLowStakesTool } from "../../utils/messageUtils"
+import { formatGitReadLabel, getIconByToolName, getToolsNotInCurrentActivities, isLowStakesTool } from "../../utils/messageUtils"
 
 interface ToolGroupRendererProps {
 	messages: ClineMessage[]
@@ -58,6 +58,8 @@ const getActivityText = (tool: ClineSayTool): string | null => {
 			return tool.regex ? `Searching ${formatSearchRegex(tool.regex, tool.path || "", tool.filePattern)}...` : null
 		case "listCodeDefinitionNames":
 			return tool.path ? `Analyzing ${cleanedPath}/...` : null
+		case "gitRead":
+			return `Reading git ${formatGitReadLabel(tool)}...`
 		default:
 			return null
 	}
@@ -211,7 +213,13 @@ export const ToolGroupRenderer = memo(({ messages, allMessages, isLastGroup }: T
 						<div className="min-w-0" key={tool.ts}>
 							<Button
 								className="flex items-center gap-[3px] cursor-pointer text-[13px] text-description py-[1px] hover:text-link min-w-0 max-w-full px-0 leading-tight -my-0.5"
-								onClick={() => (isExpandable ? handleItemToggle(tool.ts) : handleOpenFile(info.path))}
+								onClick={() => {
+									if (isExpandable) {
+										handleItemToggle(tool.ts)
+									} else if (info.path) {
+										handleOpenFile(info.path)
+									}
+								}}
 								size="icon"
 								variant="text">
 								<info.icon className="opacity-70 shrink-0 size-[12px]" />
@@ -327,6 +335,13 @@ function getToolDisplayInfo(tool: ClineSayTool) {
 				label: `search: ${tool.regex}`,
 				displayText: formatSearchDisplay(tool.regex || "", filePath, tool.filePattern),
 			}
+		case "gitRead":
+			return {
+				icon,
+				path: filePath,
+				label: "git",
+				displayText: `git ${formatGitReadLabel(tool)}`,
+			}
 		default:
 			return null
 	}
@@ -358,7 +373,7 @@ function formatSearchDisplay(regex: string, path: string, filePattern?: string):
  * Get summary label for a tool group - shows what's been added to context.
  */
 export function getToolGroupSummaryFromParsedTools(tools: ClineSayTool[]): string {
-	const counts = { read: 0, list: 0, search: 0, def: 0 }
+	const counts = { read: 0, list: 0, search: 0, def: 0, git: 0 }
 
 	for (const tool of tools) {
 		switch (tool.tool) {
@@ -374,6 +389,9 @@ export function getToolGroupSummaryFromParsedTools(tools: ClineSayTool[]): strin
 				break
 			case "listCodeDefinitionNames":
 				counts.def++
+				break
+			case "gitRead":
+				counts.git++
 				break
 		}
 	}
@@ -392,6 +410,9 @@ export function getToolGroupSummaryFromParsedTools(tools: ClineSayTool[]): strin
 	}
 	if (counts.search > 0) {
 		parts.push(`performed ${counts.search} search${counts.search > 1 ? "es" : ""}`)
+	}
+	if (counts.git > 0) {
+		parts.push(`checked git ${counts.git} time${counts.git > 1 ? "s" : ""}`)
 	}
 
 	return parts.length === 0 ? "Context" : "Cline" + action + parts.join(", ")

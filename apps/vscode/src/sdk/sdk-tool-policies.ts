@@ -1,5 +1,20 @@
 import type { AutoApprovalSettings } from "@shared/AutoApprovalSettings"
 import type { McpHub } from "@/services/mcp/McpHub"
+import { GIT_TOOL_NAME } from "./vscode-git-tool"
+
+/**
+ * Read-only tools governed by the "Read files" auto-approval toggle. Includes the
+ * VS Code `git` tool, which only exposes read operations (status/diff/show/log/blame).
+ */
+const READ_TOOLS = [
+	"read_files",
+	"read_file",
+	"list_files",
+	"list_code_definition_names",
+	"search_codebase",
+	"search_files",
+	GIT_TOOL_NAME,
+]
 
 /**
  * Build SDK `toolPolicies` for tools governed by Cline's auto-approval UI.
@@ -22,7 +37,7 @@ export function buildToolPolicies(
 		}
 	}
 
-	set(["read_files", "read_file", "list_files", "list_code_definition_names", "search_codebase", "search_files"])
+	set(READ_TOOLS)
 	set(["editor", "replace_in_file", "write_to_file", "apply_patch", "delete_file"])
 	set(["run_commands", "execute_command"])
 	set(["fetch_web_content", "web_fetch", "web_search"])
@@ -68,9 +83,7 @@ export function isToolAutoApproved(toolName: string, settings: AutoApprovalSetti
 }
 
 function isReadTool(toolName: string): boolean {
-	return ["read_files", "read_file", "list_files", "list_code_definition_names", "search_codebase", "search_files"].includes(
-		toolName,
-	)
+	return READ_TOOLS.includes(toolName)
 }
 
 export function isEditTool(toolName: string): boolean {

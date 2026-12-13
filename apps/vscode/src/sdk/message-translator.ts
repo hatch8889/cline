@@ -585,6 +585,7 @@ const FILESYSTEM_PATH_TOOLS: ReadonlySet<ClineSayTool["tool"]> = new Set([
 	"newFileCreated",
 	"fileDeleted",
 	"searchFiles",
+	"gitRead",
 ])
 
 /**
@@ -690,6 +691,7 @@ function relativizePatchPaths(patch: string | undefined, cwd: string): string | 
  *   fetch_web_content/web_fetch        → webFetch
  *   web_search                         → webSearch
  *   skills/use_skill                   → useSkill
+ *   git (read-only VS Code git tool)   → gitRead
  *   ask_question/ask_followup_question → (not a visual tool — handled by askQuestion executor in SdkController)
  *   MCP tools (serverName__toolName)   → (handled before reaching sdkToolToClineSayTool — emitted as say="use_mcp_server")
  */
@@ -838,6 +840,19 @@ function sdkToolToClineSayTool(toolName: string, input?: unknown): ClineSayTool 
 			return {
 				tool: "webSearch",
 				path: query,
+			}
+		}
+
+		case "git": {
+			// Read-only VS Code git tool (vscode-git-tool.ts). `regex` carries the
+			// action and `content` the ref so the webview can label the row.
+			return {
+				tool: "gitRead",
+				regex: getStringField(parsedInput, "action") ?? "",
+				path: getStringField(parsedInput, "path"),
+				content: getStringField(parsedInput, "base")
+					? `${getStringField(parsedInput, "base")}...${getStringField(parsedInput, "ref") ?? "HEAD"}`
+					: getStringField(parsedInput, "ref"),
 			}
 		}
 

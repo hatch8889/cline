@@ -20,6 +20,7 @@ import {
 	FileCode2Icon,
 	FilePlus2Icon,
 	FoldVerticalIcon,
+	GitBranchIcon,
 	ImageUpIcon,
 	LightbulbIcon,
 	Link2Icon,
@@ -35,7 +36,7 @@ import {
 import { MouseEvent, memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSize } from "react-use"
 import { isOptionsAskActive } from "@/components/chat/chat-view/shared/buttonConfig"
-import { canRestoreWorkspaceFromMessage } from "@/components/chat/chat-view/utils/messageUtils"
+import { canRestoreWorkspaceFromMessage, formatGitReadLabel } from "@/components/chat/chat-view/utils/messageUtils"
 import { OptionsButtons } from "@/components/chat/OptionsButtons"
 import { CloudProvisioningRow } from "@/components/cloud/CloudProvisioningRow"
 import { WithCopyButton } from "@/components/common/CopyButton"
@@ -698,6 +699,22 @@ export const ChatRowContent = memo(
 								<span className="ph-no-capture whitespace-nowrap overflow-hidden text-ellipsis mr-2 text-left [direction:rtl]">
 									{`${tool.path}\u200E`}
 								</span>
+							</div>
+						</div>
+					)
+				case "gitRead":
+					return (
+						<div>
+							<div className={HEADER_CLASSNAMES}>
+								<GitBranchIcon className="size-2" />
+								<span className="font-bold">
+									{message.type === "ask"
+										? "Cline wants to read git information (read-only):"
+										: "Cline read git information:"}
+								</span>
+							</div>
+							<div className="bg-code border border-editor-group-border overflow-hidden rounded-xs py-[9px] px-2.5">
+								<span className="ph-no-capture font-medium">git {formatGitReadLabel(tool)}</span>
 							</div>
 						</div>
 					)

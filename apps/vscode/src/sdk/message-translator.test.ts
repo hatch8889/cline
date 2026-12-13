@@ -3413,6 +3413,27 @@ describe("sdkToolToClineSayTool — fetch_web_content and skills (S6-39, S6-40)"
 	})
 })
 
+describe("sdkToolToClineSayTool — read-only git tool", () => {
+	it("maps git to gitRead with action, ref range, and relative path", () => {
+		const message = buildToolApprovalAskMessage(
+			"git",
+			{ action: "diff", base: "main", ref: "feature", path: "/workspace/src/a.ts" },
+			1,
+			"/workspace",
+		)
+		const tool = JSON.parse(message.text!) as ClineSayTool
+		expect(message.ask).toBe("tool")
+		expect(tool).toMatchObject({ tool: "gitRead", regex: "diff", content: "main...feature", path: "src/a.ts" })
+	})
+
+	it("defaults the range end to HEAD and leaves ref-less calls without content", () => {
+		const withBase = JSON.parse(buildToolApprovalAskMessage("git", { action: "diff", base: "main" }, 1).text!)
+		expect(withBase.content).toBe("main...HEAD")
+		const status = JSON.parse(buildToolApprovalAskMessage("git", { action: "status" }, 1).text!)
+		expect(status).toEqual({ tool: "gitRead", regex: "status" })
+	})
+})
+
 // ---------------------------------------------------------------------------
 // S6-47: search_codebase renders query and path correctly
 // ---------------------------------------------------------------------------
