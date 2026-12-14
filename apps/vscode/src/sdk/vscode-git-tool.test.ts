@@ -1,7 +1,7 @@
 import type { AgentTool } from "@cline/shared"
 import * as path from "path"
 import { describe, expect, it, vi } from "vitest"
-import { gitStatusName, truncateGitOutput } from "./vscode-git-format"
+import { describeGitError, gitStatusName, MAX_GIT_ERROR_DETAIL_CHARS, truncateGitOutput } from "./vscode-git-format"
 import {
 	createVscodeGitIntegration,
 	GIT_TOOL_NAME,
@@ -142,6 +142,38 @@ describe("git tool actions", () => {
 		expect(repository.diffIndexWithHEAD).toHaveBeenCalledWith(path.join(ROOT, "src", "a.ts"))
 	})
 
+	it("diff scopes to a directory inside the repository", async () => {
+		const repository = makeRepository()
+		const tool = await gitTool(repository)
+		const dir = path.join(ROOT, "src")
+		expect(await run(tool, { action: "diff", path: "src" })).toBe(`diff ${dir}`)
+		await run(tool, { action: "diff", path: "src", staged: true })
+		expect(repository.diffIndexWithHEAD).toHaveBeenCalledWith(dir)
+		await run(tool, { action: "diff", path: "src", ref: "HEAD~1" })
+		expect(repository.diffWith).toHaveBeenCalledWith("HEAD~1", dir)
+	})
+
+	it("diff on the repository root uses the unscoped calls instead of an empty pathspec", async () => {
+		const repository = makeRepository()
+		const tool = await gitTool(repository)
+		for (const rootPath of [ROOT, ".", "./", `${ROOT}${path.sep}`]) {
+			expect(await run(tool, { action: "diff", path: rootPath })).toBe("unstaged diff")
+			expect(await run(tool, { action: "diff", path: rootPath, staged: true })).toBe("staged diff")
+		}
+		await run(tool, { action: "diff", path: ".", ref: "HEAD~1" })
+		expect(repository.diffWith).toHaveBeenCalledWith("HEAD~1")
+		await run(tool, { action: "diff", path: ".", base: "main", ref: "feature" })
+		expect(repository.diffBetween).toHaveBeenCalledWith("main", "feature")
+		expect(repository.diffWithHEAD).not.toHaveBeenCalled()
+		expect(repository.diffIndexWithHEAD).not.toHaveBeenCalled()
+	})
+
+	it("log on the repository root is not narrowed to a path", async () => {
+		const repository = makeRepository()
+		await run(await gitTool(repository), { action: "log", path: "." })
+		expect(repository.log).toHaveBeenCalledWith({ maxEntries: 20 })
+	})
+
 	it("diff with base compares the merge-base range", async () => {
 		const repository = makeRepository()
 		const output = await run(await gitTool(repository), { action: "diff", base: "main", ref: "feature" })
@@ -187,6 +219,31 @@ describe("git tool actions", () => {
 		await expect(run(tool, { action: "commit" })).rejects.toThrow("Unknown action")
 	})
 
+	it("surfaces git's stderr instead of the Git extension's generic error", async () => {
+		const gitError = Object.assign(new Error("Failed to execute git"), {
+			stderr: "fatal: bad revision 'nope'\n",
+			exitCode: 128,
+			gitErrorCode: "BadRevision",
+		})
+		const repository = makeRepository({ diffWith: vi.fn(async () => Promise.reject(gitError)) })
+		const result = run(await gitTool(repository), { action: "diff", ref: "nope" })
+		await expect(result).rejects.toThrow("Failed to execute git (exit code 128, BadRevision):\nfatal: bad revision 'nope'")
+		await expect(result).rejects.toHaveProperty("cause", gitError)
+	})
+
+	it("reads GitError fields even when the error does not extend Error", async () => {
+		const gitError = { message: "Failed to execute git", stderr: "fatal: not a tree object" }
+		const repository = makeRepository({ getCommit: vi.fn(async () => Promise.reject(gitError)) })
+		await expect(run(await gitTool(repository), { action: "show", ref: "abc" })).rejects.toThrow(
+			"Failed to execute git:\nfatal: not a tree object",
+		)
+	})
+
+	it("keeps errors without git details unchanged", async () => {
+		const repository = makeRepository({ diff: vi.fn(async () => Promise.reject(new Error("boom"))) })
+		await expect(run(await gitTool(repository), { action: "diff" })).rejects.toThrow(/^boom$/)
+	})
+
 	it("rejects paths outside any open repository", async () => {
 		await expect(run(await gitTool(), { action: "blame", path: path.resolve("/elsewhere/file.ts") })).rejects.toThrow(
 			"not inside a git repository",
@@ -206,6 +263,16 @@ describe("git output helpers", () => {
 		expect(gitStatusName(1, true)).toBe("added")
 		expect(gitStatusName(3, true)).toBe("renamed")
 		expect(gitStatusName(5, true)).toBe("modified")
+	})
+
+	it("describes git errors with exit code, error code, and clipped stderr", () => {
+		expect(describeGitError(Object.assign(new Error("Failed to execute git"), { exitCode: 1 }))).toBe(
+			"Failed to execute git (exit code 1)",
+		)
+		const long = describeGitError(Object.assign(new Error("Failed to execute git"), { stderr: "e".repeat(5_000) }))
+		expect(long).toContain("[... truncated]")
+		expect(long.length).toBeLessThan(MAX_GIT_ERROR_DETAIL_CHARS + 100)
+		expect(describeGitError("plain string")).toBe("plain string")
 	})
 
 	it("middle-truncates oversized output with recovery guidance", () => {

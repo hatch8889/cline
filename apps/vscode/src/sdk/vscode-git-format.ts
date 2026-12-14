@@ -125,6 +125,47 @@ export function formatCommitHeader(commit: GitCommitLike): string {
 	return lines.join("\n")
 }
 
+/** Max characters of git's stderr surfaced in an error message. */
+export const MAX_GIT_ERROR_DETAIL_CHARS = 2_000
+
+function readField(error: object, key: string): unknown {
+	return Object.getOwnPropertyDescriptor(error, key)?.value
+}
+
+/**
+ * Message for an error thrown by a Git extension call. The extension throws a
+ * `GitError` whose `message` is just "Failed to execute git"; git's own reason
+ * lives on `stderr` (plus `exitCode` and `gitErrorCode`). `GitError` is not part
+ * of the extension's public API, so its fields are read defensively and anything
+ * missing falls back to the plain message.
+ */
+export function describeGitError(error: unknown): string {
+	// GitError may not extend Error (it is internal to the Git extension), so accept any object.
+	if (!error || typeof error !== "object") {
+		return String(error)
+	}
+	const rawMessage = error instanceof Error ? error.message : readField(error, "message")
+	const message = typeof rawMessage === "string" && rawMessage ? rawMessage : "Git command failed"
+	const stderr = readField(error, "stderr")
+	const exitCode = readField(error, "exitCode")
+	const code = readField(error, "gitErrorCode")
+	const qualifiers = [
+		typeof exitCode === "number" ? `exit code ${exitCode}` : undefined,
+		typeof code === "string" && code ? code : undefined,
+	].filter((part): part is string => part !== undefined)
+	const detail = typeof stderr === "string" ? stderr.trim() : ""
+	if (qualifiers.length === 0 && !detail) {
+		return message
+	}
+	const head = qualifiers.length > 0 ? `${message} (${qualifiers.join(", ")})` : message
+	if (!detail) {
+		return head
+	}
+	const clipped =
+		detail.length > MAX_GIT_ERROR_DETAIL_CHARS ? `${detail.slice(0, MAX_GIT_ERROR_DETAIL_CHARS)}\n[... truncated]` : detail
+	return `${head}:\n${clipped}`
+}
+
 export function truncateGitOutput(text: string, maxChars = MAX_GIT_OUTPUT_CHARS): string {
 	if (text.length <= maxChars) {
 		return text

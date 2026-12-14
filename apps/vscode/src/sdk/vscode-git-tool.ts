@@ -16,6 +16,7 @@
 import { type AgentTool, createTool } from "@cline/shared"
 import * as path from "path"
 import {
+	describeGitError,
 	formatChanges,
 	formatCommitHeader,
 	formatCommitLine,
@@ -214,7 +215,15 @@ function createGitTool(api: GitApiAdapter, cwd: string, roots: readonly string[]
 		inputSchema: GIT_TOOL_INPUT_SCHEMA,
 		timeoutMs: 30_000,
 		retryable: false,
-		execute: async (input) => truncateGitOutput(await runGitAction(api, cwd, parseGitToolInput(input))),
+		execute: async (input) => {
+			const parsed = parseGitToolInput(input)
+			try {
+				return truncateGitOutput(await runGitAction(api, cwd, parsed))
+			} catch (error) {
+				// Surface git's stderr instead of the Git extension's generic "Failed to execute git".
+				throw new Error(describeGitError(error), { cause: error })
+			}
+		},
 	})
 }
 
@@ -307,9 +316,13 @@ function requireRef(action: GitToolAction, ref: string | undefined): string {
 }
 
 async function runGitAction(api: GitApiAdapter, cwd: string, input: GitToolInput): Promise<string> {
-	const target = resolveInputPath(cwd, input.path)
-	const repository = pickRepository(api, cwd, target)
+	const requestedTarget = resolveInputPath(cwd, input.path)
+	const repository = pickRepository(api, cwd, requestedTarget)
 	const root = repository.rootUri.fsPath
+	// The Git extension converts paths to repository-relative ones, so the root itself
+	// becomes an empty pathspec that git rejects ("Failed to execute git"). A path at the
+	// root means "the whole repository": use the unscoped calls instead.
+	const target = requestedTarget && path.relative(root, requestedTarget) !== "" ? requestedTarget : undefined
 	const relativeTarget = target ? toRepoRelative(root, target) : undefined
 	switch (input.action) {
 		case "status":
